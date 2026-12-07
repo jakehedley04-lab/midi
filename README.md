@@ -80,17 +80,22 @@ Load SampleScribe on an **instrument track** in your DAW, then:
    line marking where the sound begins and ends. The line under the waveform
    shows the file name, length, sample rate, mono/stereo, and where the sound
    starts and ends.
-4. **Play** — click **Play**. You should hear the sample at the right pitch
+4. **Choose the part to analyse** — drag the white handles at the left and
+   right edges of the waveform inwards. The parts outside go dark; only the
+   selected part is played and (from Phase 3) turned into MIDI. Double-click
+   the waveform to select the whole sample again. The selection is saved with
+   the project.
+5. **Play** — click **Play**. You should hear the sample at the right pitch
    (whatever your DAW's sample rate is) and see a white playhead move across.
    The button turns into **Stop**. Click **Loop** to make it repeat.
-5. **Save with project** — load a sample, turn Loop on, save the project,
+6. **Save with project** — load a sample, drag the handles, turn Loop on, save the project,
    close and reopen it. The same sample should reload automatically and Loop
-   should still be on. The window should reopen at the size you left it.
-6. **Moved file** — rename or move that sample in Explorer, then reopen the
+   and the selection should be as you left them. The window should reopen at the size you left it.
+7. **Moved file** — rename or move that sample in Explorer, then reopen the
    project. The plugin should show "File not found" with the old path
    (instead of crashing), and keep that path in the project until you load
    a different sample.
-7. **No glitches** — while the DAW is playing something else, load a few
+8. **No glitches** — while the DAW is playing something else, load a few
    samples in a row. The DAW's audio should never stutter.
 
 Notes:

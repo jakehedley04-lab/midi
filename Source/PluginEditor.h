@@ -42,7 +42,9 @@ private:
     void updateTransportButtons();
     void updateStatusText();
 
-    static juce::String describeSample (const LoadedSample&);
+    void syncRegionFromProcessor();
+
+    static juce::String describeSample (const LoadedSample&, SampleScribeProcessor::Region);
 
     SampleScribeProcessor& processor;
 
@@ -56,6 +58,7 @@ private:
     WaveformView     waveform;
 
     std::unique_ptr<juce::FileChooser> fileChooser;
+    juce::TooltipWindow tooltipWindow { this, 700 };   // shows hover help for the controls
 
     juce::Rectangle<int> headerArea, statusArea;
     bool isFullyConstructed = false;   // don't save the window size until set up

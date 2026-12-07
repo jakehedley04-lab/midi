@@ -48,14 +48,16 @@ public:
 
     //==============================================================================
     /** Audio thread: ADDS the sample's sound into `output` for this block.
-        `sample` is the currently published sample (may be nullptr). */
-    void render (const LoadedSample* sample, juce::AudioBuffer<float>& output,
-                 int startSample, int numSamples) noexcept;
+        `sample` is the currently published sample (may be nullptr).
+        Only the selected region [regionStartSeconds, regionEndSeconds) is
+        played (regionEndSeconds < 0 = to the end); looping repeats the region. */
+    void render (const LoadedSample* sample, double regionStartSeconds, double regionEndSeconds,
+                 juce::AudioBuffer<float>& output, int startSample, int numSamples) noexcept;
 
 private:
     enum class Command { none, play, stop };
 
-    void handleCommands (const LoadedSample* sample) noexcept;
+    void handleCommands (const LoadedSample* sample, int regionStartFrame) noexcept;
     static float readInterpolated (const float* data, int numFrames, double position) noexcept;
 
     // Shared with other threads

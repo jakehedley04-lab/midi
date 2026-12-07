@@ -21,6 +21,19 @@ SampleScribeEditor::SampleScribeEditor (SampleScribeProcessor& p)
     browseButton.onClick = [this] { browseForSample(); };
     addAndMakeVisible (browseButton);
 
+    waveform.setTooltip ("Drag the handles at the edges to choose the part of the sample to play "
+                         "and analyse. Double-click to select the whole sample again.");
+    waveform.onRegionChanged = [this] (int startFrame, int endFrame)
+    {
+        if (const auto sample = processor.getCurrentSample())
+        {
+            // Store in seconds; a region reaching the very end is saved as "to the end".
+            const double end = endFrame >= sample->getNumFrames() ? -1.0 : endFrame / sample->sampleRate;
+            processor.setRegion ({ startFrame / sample->sampleRate, end });
+            sampleInfoLabel.setText (describeSample (*sample, processor.getRegion()), juce::dontSendNotification);
+        }
+    };
+    waveform.setComponentID ("waveform");
     addAndMakeVisible (waveform);
 
     playButton.setComponentID ("play");
@@ -221,13 +234,27 @@ void SampleScribeEditor::refreshSampleDisplay()
 
         case SampleScribeProcessor::LoadState::loaded:
             waveform.setSample (sample);
-            if (sample != nullptr)
-                sampleInfoLabel.setText (describeSample (*sample), juce::dontSendNotification);
+            syncRegionFromProcessor();
             break;
     }
 }
 
-juce::String SampleScribeEditor::describeSample (const LoadedSample& s)
+void SampleScribeEditor::syncRegionFromProcessor()
+{
+    // Show the processor's region (it may have been restored from a project).
+    if (const auto sample = processor.getCurrentSample())
+    {
+        const auto region = processor.getRegion();
+        const auto frames = sample->getRegionFrames (region.startSeconds, region.endSeconds);
+        waveform.setRegionFrames (frames.start, frames.end);
+
+        const auto text = describeSample (*sample, region);
+        if (sampleInfoLabel.getText() != text)
+            sampleInfoLabel.setText (text, juce::dontSendNotification);
+    }
+}
+
+juce::String SampleScribeEditor::describeSample (const LoadedSample& s, SampleScribeProcessor::Region region)
 {
     juce::String text;
     text << s.file.getFileName()
@@ -236,7 +263,11 @@ juce::String SampleScribeEditor::describeSample (const LoadedSample& s)
          << "   |   " << (s.numFileChannels == 1 ? "mono" : s.numFileChannels == 2 ? "stereo"
                                                    : juce::String (s.numFileChannels) + " ch (first 2 used)");
 
-    if (! s.isSilent && (s.trimStart > 0 || s.trimEnd < s.getNumFrames()))
+    const auto selected = s.getRegionFrames (region.startSeconds, region.endSeconds);
+    if (selected.start > 0 || selected.end < s.getNumFrames())
+        text << "   |   selected " << juce::String (selected.start / s.sampleRate, 2)
+             << " - " << juce::String (selected.end / s.sampleRate, 2) << " s";
+    else if (! s.isSilent && (s.trimStart > 0 || s.trimEnd < s.getNumFrames()))
         text << "   |   sound from " << juce::String (s.trimStart / s.sampleRate, 2)
              << " to " << juce::String (s.trimEnd / s.sampleRate, 2) << " s";
 
@@ -263,6 +294,9 @@ void SampleScribeEditor::timerCallback()
 
     auto& player = processor.getSamplePlayer();
     waveform.setPlayheadFrames (player.isPlaying() ? player.getPositionFrames() : -1.0);
+
+    if (! waveform.isMouseButtonDown())
+        syncRegionFromProcessor();
 
     updateTransportButtons();
     updateStatusText();

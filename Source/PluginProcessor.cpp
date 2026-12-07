@@ -10,6 +10,8 @@ namespace
     const juce::Identifier editorHeightAttr { "editorHeight" };
     const juce::Identifier samplePathAttr   { "samplePath" };
     const juce::Identifier loopAttr         { "loop" };
+    const juce::Identifier regionStartAttr  { "regionStart" };
+    const juce::Identifier regionEndAttr    { "regionEnd" };
 }
 
 //==============================================================================
@@ -79,7 +81,8 @@ void SampleScribeProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     buffer.clear();
 
     // Play the original sample (if the user pressed Play).
-    samplePlayer.render (sampleHandoff.acquire(), buffer, 0, buffer.getNumSamples());
+    samplePlayer.render (sampleHandoff.acquire(), regionStart.load(), regionEnd.load(),
+                         buffer, 0, buffer.getNumSamples());
 
     // We don't echo incoming MIDI back to the host. From Phase 3 on, this
     // buffer is where transcribed notes are written for VST3 MIDI output.
@@ -90,6 +93,7 @@ void SampleScribeProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 void SampleScribeProcessor::loadSample (const juce::File& file)
 {
     const int generation = ++loadGeneration;   // supersedes (cancels) older loads
+    setRegion ({});                              // a new sample starts fully selected
 
     {
         const juce::ScopedLock sl (statusLock);
@@ -154,6 +158,16 @@ void SampleScribeProcessor::handleAsyncUpdate()
     sampleChanged.sendChangeMessage();
 }
 
+void SampleScribeProcessor::setRegion (Region newRegion) noexcept
+{
+    newRegion.startSeconds = juce::jmax (0.0, newRegion.startSeconds);
+    if (newRegion.endSeconds >= 0.0 && newRegion.endSeconds <= newRegion.startSeconds)
+        newRegion.endSeconds = -1.0;   // invalid: fall back to "to the end"
+
+    regionStart.store (newRegion.startSeconds);
+    regionEnd.store (newRegion.endSeconds);
+}
+
 SampleScribeProcessor::SampleStatus SampleScribeProcessor::getSampleStatus() const
 {
     const juce::ScopedLock sl (statusLock);
@@ -199,6 +213,8 @@ void SampleScribeProcessor::getStateInformation (juce::MemoryBlock& destData)
     state.setProperty (editorHeightAttr, getEditorHeight(), nullptr);
     state.setProperty (samplePathAttr,   getSampleStatus().file.getFullPathName(), nullptr);
     state.setProperty (loopAttr,         samplePlayer.isLooping(), nullptr);
+    state.setProperty (regionStartAttr,  regionStart.load(), nullptr);
+    state.setProperty (regionEndAttr,    regionEnd.load(),   nullptr);
 
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
@@ -248,8 +264,10 @@ void SampleScribeProcessor::setStateInformation (const void* data, int sizeInByt
         const bool alreadyHave = current.file == file
                               && (current.state == LoadState::loaded || current.state == LoadState::loading);
         if (! alreadyHave)
-            loadSample (file);
+            loadSample (file);   // (resets the region, so restore it afterwards)
     }
+
+    setRegion ({ state.getProperty (regionStartAttr, 0.0), state.getProperty (regionEndAttr, -1.0) });
 }
 
 //==============================================================================

@@ -7,7 +7,7 @@ void SamplePlayer::prepare (double hostSampleRate) noexcept
 }
 
 //==============================================================================
-void SamplePlayer::handleCommands (const LoadedSample* sample) noexcept
+void SamplePlayer::handleCommands (const LoadedSample* sample, int regionStartFrame) noexcept
 {
     // A different sample was loaded: stop at once and rewind. (We can't fade
     // the old one out - it may be freed as soon as we stop referencing it.)
@@ -24,7 +24,7 @@ void SamplePlayer::handleCommands (const LoadedSample* sample) noexcept
     if (command == Command::play && currentSample != nullptr && currentSample->getNumFrames() > 0)
     {
         playing      = true;
-        readPosition = 0.0;
+        readPosition = (double) regionStartFrame;   // play from the start of the selection
         gain         = 0.0f;
         gainTarget   = 1.0f;
         gainStep     = (float) (1.0 / (fadeInSeconds * hostRate));
@@ -64,10 +64,12 @@ float SamplePlayer::readInterpolated (const float* data, int numFrames, double p
     return ((a * t + b) * t + c) * t + y1;
 }
 
-void SamplePlayer::render (const LoadedSample* sample, juce::AudioBuffer<float>& output,
-                           int startSample, int numSamples) noexcept
+void SamplePlayer::render (const LoadedSample* sample, double regionStartSeconds, double regionEndSeconds,
+                           juce::AudioBuffer<float>& output, int startSample, int numSamples) noexcept
 {
-    handleCommands (sample);
+    const auto region = sample != nullptr ? sample->getRegionFrames (regionStartSeconds, regionEndSeconds)
+                                          : LoadedSample::FrameRange{};
+    handleCommands (sample, region.start);
 
     if (! playing || currentSample == nullptr)
     {
@@ -76,6 +78,8 @@ void SamplePlayer::render (const LoadedSample* sample, juce::AudioBuffer<float>&
     }
 
     const int    numFrames      = currentSample->getNumFrames();
+    const double regionStart    = (double) region.start;
+    const double regionEnd      = (double) region.end;
     const int    srcChannels    = currentSample->audio.getNumChannels();
     const int    outChannels    = output.getNumChannels();
     const double step           = currentSample->sampleRate / hostRate;  // resampling ratio
@@ -85,10 +89,15 @@ void SamplePlayer::render (const LoadedSample* sample, juce::AudioBuffer<float>&
 
     for (int i = 0; i < numSamples; ++i)
     {
-        if (readPosition >= numFrames)
+        // The user may drag the selection while it plays: if the start moved
+        // past the playhead, jump to the new start.
+        if (readPosition < regionStart)
+            readPosition = regionStart;
+
+        if (readPosition >= regionEnd)
         {
             if (shouldLoop)
-                readPosition = std::fmod (readPosition, (double) numFrames);
+                readPosition = regionStart + std::fmod (readPosition - regionStart, regionEnd - regionStart);
             else
             {
                 playing = false;

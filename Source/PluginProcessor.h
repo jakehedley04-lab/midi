@@ -96,6 +96,14 @@ public:
     SamplePlayer& getSamplePlayer() noexcept { return samplePlayer; }
 
     //==============================================================================
+    // The selected part of the sample (dragged on the waveform). Only this part
+    // is played and analysed. Times in seconds from the start of the file;
+    // an end < 0 means "to the end of the file". Callable from any thread.
+    struct Region { double startSeconds = 0.0, endSeconds = -1.0; };
+    void   setRegion (Region newRegion) noexcept;
+    Region getRegion() const noexcept { return { regionStart.load(), regionEnd.load() }; }
+
+    //==============================================================================
     // Information the UI reads (safe to call from any thread).
 
     /** Snapshot of what we know about the host's playback, for display. */
@@ -123,8 +131,8 @@ public:
 
     /** Bumped whenever the saved-state format changes, so newer versions of
         the plugin can still read projects saved by older versions.
-        v1: editor size.  v2: + sample path, loop setting. */
-    static constexpr int stateVersion = 2;
+        v1: editor size.  v2: + sample path, loop setting.  v3: + region. */
+    static constexpr int stateVersion = 3;
 
 private:
     void handleAsyncUpdate() override;   // applies finished loads (message thread)
@@ -139,6 +147,8 @@ private:
     std::atomic<bool>   hostIsPlaying     { false };
 
     // Persisted with the project.
+    std::atomic<double> regionStart { 0.0 };
+    std::atomic<double> regionEnd   { -1.0 };
     std::atomic<int> editorWidth  { defaultEditorWidth };
     std::atomic<int> editorHeight { defaultEditorHeight };
 

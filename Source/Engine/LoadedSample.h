@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_basics/juce_audio_basics.h>
+#include <cmath>
 #include <vector>
 
 //==============================================================================
@@ -37,4 +38,24 @@ struct LoadedSample
 
     int    getNumFrames() const noexcept      { return audio.getNumSamples(); }
     double getLengthSeconds() const noexcept  { return sampleRate > 0.0 ? getNumFrames() / sampleRate : 0.0; }
+
+    //==============================================================================
+    /** The part of the sample the user selected (by dragging the waveform's
+        edges), in sample frames [start, end). `endSeconds` < 0 means "to the
+        end". Always returns a valid, non-empty range. Real-time safe. */
+    struct FrameRange { int start = 0, end = 0; int length() const noexcept { return end - start; } };
+
+    FrameRange getRegionFrames (double startSeconds, double endSeconds) const noexcept
+    {
+        const int n = getNumFrames();
+        if (n <= 0)
+            return {};
+
+        int start = juce::jlimit (0, n - 1, (int) std::round (startSeconds * sampleRate));
+        int end   = endSeconds < 0.0 ? n
+                                     : juce::jlimit (0, n, (int) std::round (endSeconds * sampleRate));
+        if (end <= start)
+            end = juce::jmin (n, start + 1);
+        return { start, end };
+    }
 };
