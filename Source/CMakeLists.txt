@@ -14,7 +14,9 @@ juce_add_plugin(SampleScribe
     PLUGIN_MANUFACTURER_CODE    Smsc
     PLUGIN_CODE                 SScr
 
-    FORMATS                     VST3 Standalone
+    # VST3 only: the whole plugin (code, and from Phase 3 the AI model) is
+    # contained in the single SampleScribe.vst3 bundle.
+    FORMATS                     VST3
 
     # An *instrument*: it makes its own sound (sample + preview synth) and can
     # send MIDI out. It has no audio input.

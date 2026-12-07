@@ -2,9 +2,7 @@
 #  SampleScribe — audio-to-MIDI transcription plugin
 #  Top-level CMake build script.
 #
-#  Builds two targets from the same code:
-#    * SampleScribe_VST3        -> SampleScribe.vst3   (load this in your DAW)
-#    * SampleScribe_Standalone  -> SampleScribe.exe    (handy for quick testing)
+#  Output: a single self-contained SampleScribe.vst3 (nothing else to install).
 #
 #  See README.md for plain-language build instructions.
 # =============================================================================

@@ -1,6 +1,6 @@
 @echo off
 rem ==========================================================================
-rem  Builds SampleScribe (VST3 + Standalone) in Release mode.
+rem  Builds SampleScribe.vst3 in Release mode.
 rem  Run this from "x64 Native Tools Command Prompt for VS 2022", or just
 rem  double-click it if CMake and Git are on your PATH.
 rem  The first build downloads JUCE and takes several minutes.
@@ -35,7 +35,6 @@ if errorlevel 1 goto :fail
 echo.
 echo === Build succeeded ===
 echo VST3 plugin : %CD%\build\Source\SampleScribe_artefacts\Release\VST3\SampleScribe.vst3
-echo Standalone  : %CD%\build\Source\SampleScribe_artefacts\Release\Standalone\SampleScribe.exe
 echo.
 echo To install the VST3, right-click install.bat and choose "Run as administrator".
 pause

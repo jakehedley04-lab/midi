@@ -27,13 +27,11 @@ jobs:
       - name: Build (Release)
         run: cmake --build build --config Release --parallel
 
-      - name: Collect outputs into dist/
+      - name: Collect SampleScribe.vst3 into dist/
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item -Recurse "build/Source/SampleScribe_artefacts/Release/VST3/SampleScribe.vst3" dist/
-          Copy-Item "build/Source/SampleScribe_artefacts/Release/Standalone/SampleScribe.exe" dist/
-          Copy-Item README.md, THIRD_PARTY_LICENSES.md, install.bat dist/
 
       # ---------------------------------------------------------------- validators
       - name: Cache Steinberg VST3 validator

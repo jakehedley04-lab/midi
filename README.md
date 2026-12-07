@@ -1,6 +1,7 @@
 # SampleScribe
 
-An audio-to-MIDI VST3 instrument plugin for Windows (x64). Drop in a sample,
+An audio-to-MIDI VST3 instrument plugin for Windows (x64). The entire plugin
+is one self-contained file, `SampleScribe.vst3` — nothing else to install. Drop in a sample,
 get an accurate MIDI transcription you can preview, drag into your DAW or save.
 
 > **Current status: Phase 1 (skeleton).** The plugin builds, opens in a DAW,
@@ -22,9 +23,9 @@ Windows machine automatically.
 1. Open the repository on GitHub and click the **Actions** tab.
 2. Click the newest run of **Build (Windows)** that has a green tick ✅.
 3. Scroll to **Artifacts** at the bottom and download **SampleScribe-Windows-x64**.
-4. Unzip it. Inside you'll find `SampleScribe.vst3`, `SampleScribe.exe`
-   (the standalone app) and `install.bat`.
-5. Right-click `install.bat` → **Run as administrator** to install the VST3.
+4. Unzip it. Inside is `SampleScribe.vst3` — that's the whole plugin.
+5. Copy `SampleScribe.vst3` into `C:\Program Files\Common Files\VST3\`
+   (Windows will ask for administrator permission — click **Continue**).
 
 ### Option B — build it yourself
 
@@ -58,27 +59,20 @@ git clone https://github.com/jakehedley04-lab/midi.git C:\dev\SampleScribe
    ```
 
    The first build downloads JUCE and takes roughly 5–10 minutes. Later
-   builds are much quicker. When it finishes it prints where the files are:
-   - VST3: `build\Source\SampleScribe_artefacts\Release\VST3\SampleScribe.vst3`
-   - Standalone: `build\Source\SampleScribe_artefacts\Release\Standalone\SampleScribe.exe`
+   builds are much quicker. When it finishes it prints where the plugin is:
+   `build\Source\SampleScribe_artefacts\Release\VST3\SampleScribe.vst3`
 
-4. Install the VST3: in File Explorer, right-click `install.bat` →
-   **Run as administrator**. It copies the plugin to
-   `C:\Program Files\Common Files\VST3\`.
+4. Install it: copy `SampleScribe.vst3` into
+   `C:\Program Files\Common Files\VST3\` — or, as a shortcut, right-click
+   `install.bat` → **Run as administrator**, which does the copy for you.
 
 ---
 
 ## Testing Phase 1
 
-**1. Standalone app** — double-click `SampleScribe.exe`. You should see a
-dark window titled *SampleScribe* with the message "SampleScribe is loaded and
-running." The bar at the bottom shows *Standalone app*, your sample rate and
-block size. Drag the bottom-right corner — the window should resize smoothly.
-(*Options* at the top-left sets the audio device.)
+**1. In your DAW**
 
-**2. In your DAW**
-
-1. Install the VST3 as above, then open your DAW and rescan plugins if it
+1. Install `SampleScribe.vst3` as above, then open your DAW and rescan plugins if it
    doesn't scan automatically.
 2. Create an **instrument track** and load **SampleScribe** (listed under
    the maker name "SampleScribe", category *Instrument*).
@@ -90,7 +84,7 @@ block size. Drag the bottom-right corner — the window should resize smoothly.
 5. Remove the plugin, add it again, open/close its window a few times. No
    crashes = Phase 1 passed. ✅
 
-**3. Automated tests (optional, to re-check yourself)** — GitHub runs these
+**2. Automated tests (optional, to re-check yourself)** — GitHub runs these
 on every push (see Option A); the results are in the Actions log.
 
 - [pluginval](https://github.com/Tracktion/pluginval/releases): download
@@ -105,12 +99,12 @@ on every push (see Option A); the results are in the Actions log.
 ```
 CMakeLists.txt              top-level build script (downloads JUCE 8.0.15)
 Source/
-  CMakeLists.txt            plugin definition (VST3 + Standalone, instrument)
+  CMakeLists.txt            plugin definition (VST3 instrument)
   PluginProcessor.h/.cpp    the audio engine the DAW talks to
   PluginEditor.h/.cpp       the plugin window
   UI/SampleScribeLookAndFeel.h/.cpp   dark theme shared by all UI
 build.bat                   one-click Windows build
-install.bat                 copies the VST3 into Common Files\VST3 (admin)
+install.bat                 optional: copies the built .vst3 into Common Files\VST3 (admin)
 .github/workflows/          automatic Windows build + pluginval + VST3 validator
 THIRD_PARTY_LICENSES.md     licence of every third-party component
 ```

@@ -103,10 +103,7 @@ void SampleScribeEditor::updateStatusText()
     const auto info = processor.getHostInfo();
 
     juce::String text;
-    if (processor.wrapperType == juce::AudioProcessor::wrapperType_Standalone)
-        text << "Standalone app";
-    else
-        text << "Host: " << juce::PluginHostType().getHostDescription();
+    text << "Host: " << juce::PluginHostType().getHostDescription();
 
     if (info.sampleRate > 0.0)
         text << "   |   " << juce::String (info.sampleRate, 0) << " Hz"
