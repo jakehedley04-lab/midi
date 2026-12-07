@@ -4,10 +4,10 @@ An audio-to-MIDI VST3 instrument plugin for Windows (x64). The entire plugin
 is one self-contained file, `SampleScribe.vst3` — nothing else to install. Drop in a sample,
 get an accurate MIDI transcription you can preview, drag into your DAW or save.
 
-> **Current status: Phase 1 (skeleton).** The plugin builds, opens in a DAW,
-> shows its (empty) dark window and passes automated plugin tests. Sample
-> loading, analysis and MIDI output arrive in later phases — see
-> [Roadmap](#roadmap).
+> **Current status: Phase 2 (load and play).** Load a sample by dragging it
+> onto the window or clicking Browse, see its waveform, play it back, and have
+> it reloaded with your project. Transcription to MIDI arrives in Phase 3 —
+> see [Roadmap](#roadmap).
 
 ---
 
@@ -68,23 +68,41 @@ git clone https://github.com/jakehedley04-lab/midi.git C:\dev\SampleScribe
 
 ---
 
-## Testing Phase 1
+## Testing Phase 2
 
-**1. In your DAW**
+Load SampleScribe on an **instrument track** in your DAW, then:
 
-1. Install `SampleScribe.vst3` as above, then open your DAW and rescan plugins if it
-   doesn't scan automatically.
-2. Create an **instrument track** and load **SampleScribe** (listed under
-   the maker name "SampleScribe", category *Instrument*).
-3. Check: the window opens; the bottom bar shows your DAW's name and the
-   project tempo (with *(host)* after it), and shows *playing* while the
-   transport runs.
-4. Resize the window, save the project, close and reopen it — the plugin
-   should come back at the size you left it.
-5. Remove the plugin, add it again, open/close its window a few times. No
-   crashes = Phase 1 passed. ✅
+1. **Drag and drop** — drag a WAV/AIFF/FLAC/MP3/OGG file from File Explorer
+   (or your DAW's browser) onto the plugin window. While you drag, the panel
+   lights up with "Drop to load". The waveform should appear.
+2. **Browse** — click **Browse...** (top right) and pick a file. Same result.
+3. **Waveform** — silent parts at the start and end are dimmed, with a thin
+   line marking where the sound begins and ends. The line under the waveform
+   shows the file name, length, sample rate, mono/stereo, and where the sound
+   starts and ends.
+4. **Play** — click **Play**. You should hear the sample at the right pitch
+   (whatever your DAW's sample rate is) and see a white playhead move across.
+   The button turns into **Stop**. Click **Loop** to make it repeat.
+5. **Save with project** — load a sample, turn Loop on, save the project,
+   close and reopen it. The same sample should reload automatically and Loop
+   should still be on. The window should reopen at the size you left it.
+6. **Moved file** — rename or move that sample in Explorer, then reopen the
+   project. The plugin should show "File not found" with the old path
+   (instead of crashing), and keep that path in the project until you load
+   a different sample.
+7. **No glitches** — while the DAW is playing something else, load a few
+   samples in a row. The DAW's audio should never stutter.
 
-**2. Automated tests (optional, to re-check yourself)** — GitHub runs these
+Notes:
+- Samples up to **5 minutes** are accepted (longer files get a clear message).
+  Files with more than 2 channels use the first two.
+- The sample is **linked, not copied** into your project (like most samplers):
+  if you move the file, reload it with Browse.
+- MP3 files start about 25 ms "late" because of how the MP3 format pads the
+  start of every file. For the most accurate timing use WAV, AIFF or FLAC.
+  (A fix for this is planned for the analysis stage.)
+
+**Automated tests (optional, to re-check yourself)** — GitHub runs these
 on every push (see Option A); the results are in the Actions log.
 
 - [pluginval](https://github.com/Tracktion/pluginval/releases): download
@@ -101,8 +119,14 @@ CMakeLists.txt              top-level build script (downloads JUCE 8.0.15)
 Source/
   CMakeLists.txt            plugin definition (VST3 instrument)
   PluginProcessor.h/.cpp    the audio engine the DAW talks to
-  PluginEditor.h/.cpp       the plugin window
-  UI/SampleScribeLookAndFeel.h/.cpp   dark theme shared by all UI
+  PluginEditor.h/.cpp       the plugin window (drop zone, Browse, transport)
+  Core/RealtimeHandoff.h    lock-free hand-over of data to the audio thread
+  Engine/                   non-UI analysis code (reusable outside the plugin)
+    LoadedSample.h          a decoded sample + its silence-trimmed region
+    SampleLoader.h/.cpp     background file decoding, silence trimming
+  Playback/SamplePlayer.*   real-time playback of the original sample
+  UI/SampleScribeLookAndFeel.*   dark theme shared by all UI
+  UI/WaveformView.*         waveform display
 build.bat                   one-click Windows build
 install.bat                 optional: copies the built .vst3 into Common Files\VST3 (admin)
 .github/workflows/          automatic Windows build + pluginval + VST3 validator
@@ -118,7 +142,7 @@ personal use, but read that file before distributing the plugin.
 ## Roadmap
 
 1. ✅ **Skeleton** — builds, loads in a DAW, passes pluginval.
-2. Load and play — drag-and-drop/Browse, waveform, playback, state saving.
+2. ✅ **Load and play** — drag-and-drop/Browse, waveform, playback, state saving.
 3. First transcription — Basic Pitch, piano roll, preview synth, Drag/Save MIDI.
 4. Evaluation harness — Python test set + scoring with `mir_eval`.
 5. DSP front end + modes — tuning, onsets, HPSS, sample-type classifier, pYIN, drums.

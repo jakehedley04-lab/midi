@@ -36,7 +36,10 @@ target_sources(SampleScribe
     PRIVATE
         PluginProcessor.cpp
         PluginEditor.cpp
+        Engine/SampleLoader.cpp
+        Playback/SamplePlayer.cpp
         UI/SampleScribeLookAndFeel.cpp
+        UI/WaveformView.cpp
 )
 
 target_include_directories(SampleScribe PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")

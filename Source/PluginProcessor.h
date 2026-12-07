@@ -2,29 +2,38 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <atomic>
+#include <memory>
+
+#include "Core/RealtimeHandoff.h"
+#include "Engine/LoadedSample.h"
+#include "Engine/SampleLoader.h"
+#include "Playback/SamplePlayer.h"
 
 //==============================================================================
 /**
     SampleScribeProcessor — the part of the plugin the DAW talks to.
 
-    Phase 1 responsibilities:
-      * Declare the plugin as an instrument with a stereo output and no audio input.
-      * Output silence (nothing to play yet) without ever allocating or locking
-        on the audio thread.
-      * Read the host's tempo and transport state so the UI (and, later, the
-        MIDI exporter) can use it.
-      * Save/restore plugin state with the DAW project.
+    Responsibilities so far:
+      * Instrument with a stereo output and no audio input.
+      * Loads samples on a background thread and hands them to the audio
+        thread lock-free (RealtimeHandoff).
+      * Plays the original sample (SamplePlayer).
+      * Reads the host's tempo and transport.
+      * Saves/restores the sample path and settings with the DAW project.
 
     THREADING RULES (apply to every phase):
       * processBlock() runs on the real-time audio thread. It must never
         allocate memory, take locks, touch files or run analysis.
-      * Values shared between threads are std::atomic so no locks are needed.
+      * File loading runs on `loaderPool`; results are applied on the message
+        thread (handleAsyncUpdate) and only then published to the audio thread.
 */
-class SampleScribeProcessor final : public juce::AudioProcessor
+class SampleScribeProcessor final : public juce::AudioProcessor,
+                                    private juce::AsyncUpdater,
+                                    private juce::Timer
 {
 public:
     SampleScribeProcessor();
-    ~SampleScribeProcessor() override = default;
+    ~SampleScribeProcessor() override;
 
     //==============================================================================
     // Audio lifecycle
@@ -60,6 +69,33 @@ public:
     void setStateInformation (const void* data, int sizeInBytes) override;
 
     //==============================================================================
+    // Sample loading (callable from any thread)
+
+    /** Starts loading `file` in the background. Cancels any load in progress. */
+    void loadSample (const juce::File& file);
+
+    /** Removes the current sample. */
+    void clearSample();
+
+    enum class LoadState { empty, loading, loaded, failed };
+
+    struct SampleStatus
+    {
+        LoadState    state = LoadState::empty;
+        juce::File   file;          // the file requested (even if loading failed)
+        juce::String errorMessage;  // when state == failed
+    };
+    SampleStatus getSampleStatus() const;
+
+    /** Message thread only: the sample currently loaded (nullptr if none). */
+    std::shared_ptr<const LoadedSample> getCurrentSample() const { return sampleHandoff.getLatest(); }
+
+    /** Broadcasts (on the message thread) whenever the sample status changes. */
+    juce::ChangeBroadcaster& getSampleChangeBroadcaster() noexcept { return sampleChanged; }
+
+    SamplePlayer& getSamplePlayer() noexcept { return samplePlayer; }
+
+    //==============================================================================
     // Information the UI reads (safe to call from any thread).
 
     /** Snapshot of what we know about the host's playback, for display. */
@@ -86,11 +122,16 @@ public:
     void setEditorSize (int width, int height) noexcept;
 
     /** Bumped whenever the saved-state format changes, so newer versions of
-        the plugin can still read projects saved by older versions. */
-    static constexpr int stateVersion = 1;
+        the plugin can still read projects saved by older versions.
+        v1: editor size.  v2: + sample path, loop setting. */
+    static constexpr int stateVersion = 2;
 
 private:
-    // Written by the audio thread, read by the UI thread.
+    void handleAsyncUpdate() override;   // applies finished loads (message thread)
+    void timerCallback() override;       // frees replaced samples (message thread)
+
+    //==============================================================================
+    // Host info: written by the audio thread, read by the UI thread.
     std::atomic<double> currentSampleRate { 0.0 };
     std::atomic<int>    currentBlockSize  { 0 };
     std::atomic<double> hostBpm           { 120.0 };
@@ -100,6 +141,35 @@ private:
     // Persisted with the project.
     std::atomic<int> editorWidth  { defaultEditorWidth };
     std::atomic<int> editorHeight { defaultEditorHeight };
+
+    //==============================================================================
+    // Sample loading
+    RealtimeHandoff<LoadedSample> sampleHandoff;
+    SamplePlayer                  samplePlayer;
+    juce::ChangeBroadcaster       sampleChanged;
+
+    /** Every load/clear gets a new number; a load whose number is no longer
+        the latest has been superseded and is cancelled. */
+    std::atomic<int>  loadGeneration { 0 };
+    std::atomic<bool> shuttingDown   { false };
+
+    /** A finished load (or a clear) waiting to be applied on the message thread. */
+    struct PendingUpdate
+    {
+        bool         valid = false;
+        int          generation = 0;
+        LoadState    state = LoadState::empty;
+        juce::File   file;
+        juce::String errorMessage;
+        std::shared_ptr<const LoadedSample> sample;
+    };
+
+    mutable juce::CriticalSection statusLock;   // never taken on the audio thread
+    SampleStatus  status;                       // guarded by statusLock
+    PendingUpdate pendingUpdate;                // guarded by statusLock
+
+    juce::ThreadPool loaderPool { juce::ThreadPoolOptions{}.withThreadName ("SampleScribe loader")
+                                                           .withNumberOfThreads (1) };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SampleScribeProcessor)
 };

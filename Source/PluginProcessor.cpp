@@ -4,10 +4,12 @@
 namespace
 {
     // Names used inside the saved project data.
-    const juce::Identifier stateTag        { "SampleScribeState" };
-    const juce::Identifier versionAttr     { "version" };
-    const juce::Identifier editorWidthAttr { "editorWidth" };
-    const juce::Identifier editorHeightAttr{ "editorHeight" };
+    const juce::Identifier stateTag         { "SampleScribeState" };
+    const juce::Identifier versionAttr      { "version" };
+    const juce::Identifier editorWidthAttr  { "editorWidth" };
+    const juce::Identifier editorHeightAttr { "editorHeight" };
+    const juce::Identifier samplePathAttr   { "samplePath" };
+    const juce::Identifier loopAttr         { "loop" };
 }
 
 //==============================================================================
@@ -16,6 +18,18 @@ SampleScribeProcessor::SampleScribeProcessor()
                           // Instrument: stereo output only, no audio input.
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true))
 {
+    // Periodically free samples that have been replaced (message thread).
+    startTimerHz (2);
+}
+
+SampleScribeProcessor::~SampleScribeProcessor()
+{
+    // Stop background work before anything it uses is destroyed.
+    shuttingDown.store (true);
+    ++loadGeneration;                       // makes any running load cancel itself
+    loaderPool.removeAllJobs (true, 10000);
+    cancelPendingUpdate();
+    stopTimer();
 }
 
 //==============================================================================
@@ -23,11 +37,12 @@ void SampleScribeProcessor::prepareToPlay (double sampleRate, int samplesPerBloc
 {
     currentSampleRate.store (sampleRate);
     currentBlockSize.store (samplesPerBlock);
+    samplePlayer.prepare (sampleRate);
 }
 
 void SampleScribeProcessor::releaseResources()
 {
-    // Nothing allocated for playback yet.
+    // Nothing is allocated per playback session.
 }
 
 bool SampleScribeProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -61,12 +76,93 @@ void SampleScribeProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         }
     }
 
-    // Nothing to play yet: output silence.
     buffer.clear();
+
+    // Play the original sample (if the user pressed Play).
+    samplePlayer.render (sampleHandoff.acquire(), buffer, 0, buffer.getNumSamples());
 
     // We don't echo incoming MIDI back to the host. From Phase 3 on, this
     // buffer is where transcribed notes are written for VST3 MIDI output.
     midiMessages.clear();
+}
+
+//==============================================================================
+void SampleScribeProcessor::loadSample (const juce::File& file)
+{
+    const int generation = ++loadGeneration;   // supersedes (cancels) older loads
+
+    {
+        const juce::ScopedLock sl (statusLock);
+        status = { LoadState::loading, file, {} };
+    }
+    sampleChanged.sendChangeMessage();
+
+    loaderPool.addJob ([this, file, generation]
+    {
+        // Cancel if a newer load was requested or the plugin is closing.
+        auto shouldCancel = [this, generation]
+        {
+            return loadGeneration.load() != generation || shuttingDown.load();
+        };
+
+        auto result = SampleLoader::loadFile (file, shouldCancel);
+        if (result.wasCancelled || shouldCancel())
+            return;
+
+        {
+            const juce::ScopedLock sl (statusLock);
+            pendingUpdate.valid        = true;
+            pendingUpdate.generation   = generation;
+            pendingUpdate.file         = file;
+            pendingUpdate.sample       = result.sample;
+            pendingUpdate.state        = result.sample != nullptr ? LoadState::loaded : LoadState::failed;
+            pendingUpdate.errorMessage = result.errorMessage;
+        }
+        triggerAsyncUpdate();
+    });
+}
+
+void SampleScribeProcessor::clearSample()
+{
+    const int generation = ++loadGeneration;   // also cancels any load in progress
+
+    {
+        const juce::ScopedLock sl (statusLock);
+        pendingUpdate = { true, generation, LoadState::empty, {}, {}, nullptr };
+    }
+    triggerAsyncUpdate();
+}
+
+void SampleScribeProcessor::handleAsyncUpdate()
+{
+    // Message thread: apply the finished load/clear and publish it to the audio thread.
+    PendingUpdate update;
+    {
+        const juce::ScopedLock sl (statusLock);
+        if (! pendingUpdate.valid || pendingUpdate.generation != loadGeneration.load())
+        {
+            pendingUpdate = {};
+            return;   // superseded by a newer request
+        }
+
+        update = std::move (pendingUpdate);
+        pendingUpdate = {};
+        status = { update.state, update.file, update.errorMessage };
+    }
+
+    sampleHandoff.publish (update.sample);   // nullptr when the load failed or on clear
+    sampleChanged.sendChangeMessage();
+}
+
+SampleScribeProcessor::SampleStatus SampleScribeProcessor::getSampleStatus() const
+{
+    const juce::ScopedLock sl (statusLock);
+    return status;
+}
+
+void SampleScribeProcessor::timerCallback()
+{
+    sampleHandoff.collectGarbage();
 }
 
 //==============================================================================
@@ -98,9 +194,11 @@ void SampleScribeProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     // The state is a small XML document stored inside the DAW project.
     juce::ValueTree state (stateTag);
-    state.setProperty (versionAttr,      stateVersion,       nullptr);
-    state.setProperty (editorWidthAttr,  getEditorWidth(),   nullptr);
-    state.setProperty (editorHeightAttr, getEditorHeight(),  nullptr);
+    state.setProperty (versionAttr,      stateVersion,      nullptr);
+    state.setProperty (editorWidthAttr,  getEditorWidth(),  nullptr);
+    state.setProperty (editorHeightAttr, getEditorHeight(), nullptr);
+    state.setProperty (samplePathAttr,   getSampleStatus().file.getFullPathName(), nullptr);
+    state.setProperty (loopAttr,         samplePlayer.isLooping(), nullptr);
 
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
@@ -117,11 +215,41 @@ void SampleScribeProcessor::setStateInformation (const void* data, int sizeInByt
     if (! state.hasType (stateTag))
         return;
 
+    // If the editor is open, it notices the new size on its next timer tick
+    // and resizes itself (see SampleScribeEditor::timerCallback).
     setEditorSize (state.getProperty (editorWidthAttr,  defaultEditorWidth),
                    state.getProperty (editorHeightAttr, defaultEditorHeight));
 
-    // If the editor is open, it notices the new size on its next timer tick
-    // and resizes itself (see SampleScribeEditor::timerCallback).
+    samplePlayer.setLooping (state.getProperty (loopAttr, false));
+
+    // Reload the sample (in the background). Older (v1) states have no sample.
+    const juce::String path = state.getProperty (samplePathAttr, juce::String());
+    const auto current = getSampleStatus();
+
+    if (path.isEmpty())
+    {
+        if (current.state != LoadState::empty)
+            clearSample();
+    }
+    else if (! juce::File::isAbsolutePath (path))
+    {
+        const int generation = ++loadGeneration;
+        {
+            const juce::ScopedLock sl (statusLock);
+            pendingUpdate = { true, generation, LoadState::failed, {},
+                              "The saved sample path is invalid:\n" + path, nullptr };
+        }
+        triggerAsyncUpdate();
+    }
+    else
+    {
+        const juce::File file (path);
+        // Don't reload if this exact file is already loaded or loading.
+        const bool alreadyHave = current.file == file
+                              && (current.state == LoadState::loaded || current.state == LoadState::loading);
+        if (! alreadyHave)
+            loadSample (file);
+    }
 }
 
 //==============================================================================
