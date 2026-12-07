@@ -1,3 +1,5 @@
 # Windows batch files must use CRLF line endings
 *.bat text eol=crlf
 *.cmd text eol=crlf
+*.f32 binary
+*.bin binary

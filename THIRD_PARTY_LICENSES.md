@@ -16,6 +16,10 @@ see the note below.
 | JUCE's bundled FLAC decoder (libFLAC) | bundled | BSD-3-Clause | Reading .flac files (from Phase 2) |
 | JUCE's bundled Ogg Vorbis decoder (libogg / libvorbis) | bundled | BSD-3-Clause | Reading .ogg files (from Phase 2) |
 | JUCE's MP3 decoder | bundled | Part of JUCE (licence as JUCE) | Reading .mp3 files (from Phase 2) |
+| [Basic Pitch](https://github.com/spotify/basic-pitch) model by Spotify | 0.4.0 (ICASSP 2022 model) | Apache-2.0 | The transcription AI model (weights and the front-end constants in `Resources/Model/`) and the note-creation algorithm, ported to C++ (`Source/Engine/BasicPitch/`) |
+| [NeuralNote](https://github.com/DamRsn/NeuralNote) by Damien Ronssin | **v1.1.0 only** | Apache-2.0 | Basic Pitch CNN converted to RTNeural format (`Resources/Model/cnn_*.json`) and the frame-by-frame CNN runner (`BasicPitchCNN.*`, adapted). Later NeuralNote versions add a *non-commercial* model (MuScriptor, CC-BY-NC) — **nothing from those versions is used.** |
+| [RTNeural](https://github.com/jatinchowdhury18/RTNeural) | commit c74c295 | BSD-3-Clause | Runs the neural network (STL back end) |
+| [nlohmann/json](https://github.com/nlohmann/json) (bundled with RTNeural) | bundled | MIT | Reading the model files |
 
 ### ⚠️ Note on JUCE's licence
 
@@ -37,10 +41,22 @@ a separate Steinberg licence agreement. Steinberg's
 [VST3 usage guidelines](https://steinbergmedia.github.io/vst3_dev_portal/) still
 apply to use of the VST logo and trademark.
 
+Notes:
+* RTNeural's source tree also contains Eigen (MPL-2.0) and xsimd (BSD-3-Clause).
+  SampleScribe uses RTNeural's plain C++ ("STL") back end, so **neither is
+  compiled into the plugin**; they are only downloaded alongside RTNeural.
+* No ONNX Runtime is needed: Basic Pitch's audio front end (the constant-Q
+  transform) is reimplemented in plain C++ and checked against the original.
+* Apache-2.0 requires keeping the copyright/licence notices and stating
+  changes: the adapted files say so at the top.
+
 ## Development / testing tools only (not shipped in the plugin)
 
 | Tool | Licence | Used for |
 |---|---|---|
+| [basic-pitch](https://github.com/spotify/basic-pitch) Python package | Apache-2.0 | Reference results for the engine tests (`tools/validation/`) and exporting the front-end constants (`tools/model/`) |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime), [ONNX](https://github.com/onnx/onnx) (Python) | MIT / Apache-2.0 | Running the reference model in those tools |
+| [NumPy](https://numpy.org) | BSD-3-Clause | Those tools |
 | [pluginval](https://github.com/Tracktion/pluginval) | GPLv3 | Automated plugin testing (run separately; not linked into the plugin) |
 | Steinberg VST3 `validator` (from the VST3 SDK) | MIT | Automated VST3 conformance testing |
 | [CMake](https://cmake.org) | BSD-3-Clause | Build system |

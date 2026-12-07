@@ -20,9 +20,20 @@ SampleScribeLookAndFeel::SampleScribeLookAndFeel()
     setColour (juce::TextButton::textColourOnId,          Theme::textPrimary);
     setColour (juce::Slider::thumbColourId,               Theme::accent);
     setColour (juce::Slider::trackColourId,               Theme::accentDim);
+    setColour (juce::Slider::backgroundColourId,          Theme::background);
+    setColour (juce::Slider::textBoxTextColourId,         Theme::textPrimary);
+    setColour (juce::Slider::textBoxBackgroundColourId,   Theme::background);
+    setColour (juce::Slider::textBoxOutlineColourId,      Theme::panelOutline);
+    setColour (juce::ToggleButton::textColourId,          Theme::textPrimary);
+    setColour (juce::ToggleButton::tickColourId,          Theme::accent);
+    setColour (juce::ToggleButton::tickDisabledColourId,  Theme::textSecondary);
+    setColour (juce::TooltipWindow::backgroundColourId,   Theme::header);
+    setColour (juce::TooltipWindow::textColourId,         Theme::textPrimary);
+    setColour (juce::TooltipWindow::outlineColourId,      Theme::panelOutline);
     setColour (juce::ComboBox::backgroundColourId,        Theme::panel);
     setColour (juce::ComboBox::outlineColourId,           Theme::panelOutline);
     setColour (juce::ProgressBar::foregroundColourId,     Theme::accent);
+    setColour (juce::ProgressBar::backgroundColourId,     Theme::background);
 }
 
 void SampleScribeLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& button,

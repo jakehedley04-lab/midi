@@ -24,6 +24,7 @@ void SamplePlayer::handleCommands (const LoadedSample* sample, int regionStartFr
     if (command == Command::play && currentSample != nullptr && currentSample->getNumFrames() > 0)
     {
         playing      = true;
+        startedThisBlock = true;
         readPosition = (double) regionStartFrame;   // play from the start of the selection
         gain         = 0.0f;
         gainTarget   = 1.0f;
@@ -67,9 +68,19 @@ float SamplePlayer::readInterpolated (const float* data, int numFrames, double p
 void SamplePlayer::render (const LoadedSample* sample, double regionStartSeconds, double regionEndSeconds,
                            juce::AudioBuffer<float>& output, int startSample, int numSamples) noexcept
 {
+    numSegments = 0;
+    segmentOpen = false;
+    startedThisBlock = false;
+
     const auto region = sample != nullptr ? sample->getRegionFrames (regionStartSeconds, regionEndSeconds)
                                           : LoadedSample::FrameRange{};
     handleCommands (sample, region.start);
+
+    // Volume changes are ramped across the block (no clicks when switching modes).
+    const float targetVolume = juce::jlimit (0.0f, 1.0f, volumeTarget.load());
+    const float volumeStart  = volume;
+    const float volumeStep   = numSamples > 0 ? (targetVolume - volumeStart) / (float) numSamples : 0.0f;
+    volume = targetVolume;
 
     if (! playing || currentSample == nullptr)
     {
@@ -86,18 +97,28 @@ void SamplePlayer::render (const LoadedSample* sample, double regionStartSeconds
     const bool   shouldLoop     = looping.load();
     const float* src[2]         = { currentSample->audio.getReadPointer (0),
                                     currentSample->audio.getReadPointer (srcChannels > 1 ? 1 : 0) };
+    currentStep = step;
 
-    for (int i = 0; i < numSamples; ++i)
+    beginSegment (0, startedThisBlock);
+
+    int i = 0;
+    for (; i < numSamples; ++i)
     {
         // The user may drag the selection while it plays: if the start moved
         // past the playhead, jump to the new start.
         if (readPosition < regionStart)
+        {
             readPosition = regionStart;
+            beginSegment (i, true);
+        }
 
         if (readPosition >= regionEnd)
         {
             if (shouldLoop)
+            {
                 readPosition = regionStart + std::fmod (readPosition - regionStart, regionEnd - regionStart);
+                beginSegment (i, true);
+            }
             else
             {
                 playing = false;
@@ -117,8 +138,9 @@ void SamplePlayer::render (const LoadedSample* sample, double regionStartSeconds
             }
         }
 
-        const float left  = readInterpolated (src[0], numFrames, readPosition) * gain;
-        const float right = readInterpolated (src[1], numFrames, readPosition) * gain;
+        const float g     = gain * (volumeStart + volumeStep * (float) i);
+        const float left  = readInterpolated (src[0], numFrames, readPosition) * g;
+        const float right = readInterpolated (src[1], numFrames, readPosition) * g;
 
         if (outChannels == 1)
             output.addSample (0, startSample + i, 0.5f * (left + right));
@@ -131,6 +153,46 @@ void SamplePlayer::render (const LoadedSample* sample, double regionStartSeconds
         readPosition += step;
     }
 
+    endSegment (i);
     playingForUi.store (playing);
     positionForUi.store (readPosition);
+}
+
+//==============================================================================
+void SamplePlayer::beginSegment (int outputIndex, bool newPass) noexcept
+{
+    if (segmentOpen)
+    {
+        auto& open = segments[(size_t) numSegments];
+        if (open.startSample == outputIndex)
+        {
+            // Nothing was played in the open segment yet: just move it.
+            open.startFrame = readPosition;
+            open.isNewPass  = open.isNewPass || newPass;
+            return;
+        }
+        endSegment (outputIndex);
+    }
+
+    if (numSegments >= maxSegments)
+        return;   // (only possible with a tiny looped region and a huge block)
+
+    auto& seg = segments[(size_t) numSegments];
+    seg.startSample = outputIndex;
+    seg.numSamples  = 0;
+    seg.startFrame  = readPosition;
+    seg.isNewPass   = newPass;
+    segmentOpen = true;
+}
+
+void SamplePlayer::endSegment (int outputIndex) noexcept
+{
+    if (! segmentOpen)
+        return;
+
+    segmentOpen = false;
+    auto& seg = segments[(size_t) numSegments];
+    seg.numSamples = outputIndex - seg.startSample;
+    if (seg.numSamples > 0)
+        ++numSegments;
 }

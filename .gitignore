@@ -4,8 +4,9 @@ build-*/
 out/
 dist/
 
-# Downloaded test tools
-tools/
+# Test tools downloaded by CI
+tools/validator/
+tools/pluginval/
 
 # IDE / editor files
 .vs/

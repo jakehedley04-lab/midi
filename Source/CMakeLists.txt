@@ -2,6 +2,36 @@
 #  The SampleScribe plugin target.
 # =============================================================================
 
+# -----------------------------------------------------------------------------
+#  The AI model files, compiled into the plugin as binary data so the .vst3
+#  is completely self-contained (no model files to install next to it).
+#  Accessed in code as ModelData::cnn_note_model_json etc.
+# -----------------------------------------------------------------------------
+juce_add_binary_data(SampleScribeModelData
+    HEADER_NAME "ModelData.h"
+    NAMESPACE   ModelData
+    SOURCES
+        ${PROJECT_SOURCE_DIR}/Resources/Model/basic_pitch_frontend.bin
+        ${PROJECT_SOURCE_DIR}/Resources/Model/cnn_contour_model.json
+        ${PROJECT_SOURCE_DIR}/Resources/Model/cnn_note_model.json
+        ${PROJECT_SOURCE_DIR}/Resources/Model/cnn_onset_1_model.json
+        ${PROJECT_SOURCE_DIR}/Resources/Model/cnn_onset_2_model.json
+)
+set_target_properties(SampleScribeModelData PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# The analysis engine: shared by the plugin and the command-line tool.
+set(SAMPLESCRIBE_ENGINE_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/Engine/SampleLoader.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Engine/Resampler.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Engine/Transcriber.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Engine/ModelAssets.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Engine/MidiExport.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Engine/BasicPitch/FrontEnd.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Engine/BasicPitch/BasicPitchCNN.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Engine/BasicPitch/BasicPitchModel.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Engine/BasicPitch/NoteCreation.cpp
+)
+
 juce_add_plugin(SampleScribe
     PRODUCT_NAME                "SampleScribe"
     COMPANY_NAME                "SampleScribe"
@@ -36,10 +66,13 @@ target_sources(SampleScribe
     PRIVATE
         PluginProcessor.cpp
         PluginEditor.cpp
-        Engine/SampleLoader.cpp
+        ${SAMPLESCRIBE_ENGINE_SOURCES}
+        Core/AnalysisJob.cpp
         Playback/SamplePlayer.cpp
+        Playback/PreviewSynth.cpp
         UI/SampleScribeLookAndFeel.cpp
         UI/WaveformView.cpp
+        UI/PianoRollView.cpp
 )
 
 target_include_directories(SampleScribe PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -60,6 +93,8 @@ target_compile_definitions(SampleScribe
 
 target_link_libraries(SampleScribe
     PRIVATE
+        SampleScribeModelData
+        RTNeural
         juce::juce_audio_utils
         juce::juce_audio_formats
     PUBLIC
@@ -67,3 +102,24 @@ target_link_libraries(SampleScribe
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags
 )
+
+# -----------------------------------------------------------------------------
+#  Optional command-line tool (configure with -DSAMPLESCRIBE_BUILD_TOOLS=ON).
+# -----------------------------------------------------------------------------
+if(SAMPLESCRIBE_BUILD_TOOLS)
+    juce_add_console_app(SampleScribeCLI)
+    target_sources(SampleScribeCLI PRIVATE ${PROJECT_SOURCE_DIR}/tools/cli/Main.cpp ${SAMPLESCRIBE_ENGINE_SOURCES})
+    target_include_directories(SampleScribeCLI PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_compile_definitions(SampleScribeCLI PRIVATE
+        JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
+        JUCE_USE_FLAC=1 JUCE_USE_OGGVORBIS=1 JUCE_USE_MP3AUDIOFORMAT=1)
+    target_link_libraries(SampleScribeCLI
+        PRIVATE
+            SampleScribeModelData
+            RTNeural
+            juce::juce_audio_formats
+            juce::juce_audio_basics
+        PUBLIC
+            juce::juce_recommended_config_flags
+            juce::juce_recommended_warning_flags)
+endif()

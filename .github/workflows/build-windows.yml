@@ -22,10 +22,16 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Configure
-        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DSAMPLESCRIBE_BUILD_TOOLS=ON
 
       - name: Build (Release)
         run: cmake --build build --config Release --parallel
+
+      # The transcription engine must find exactly the same notes as the
+      # official basic-pitch on a test recording (see tests/).
+      - name: Engine regression test (vs basic-pitch reference)
+        shell: bash
+        run: python tests/check_reference_notes.py build/Source/SampleScribeCLI_artefacts/Release/SampleScribeCLI.exe
 
       - name: Collect SampleScribe.vst3 into dist/
         shell: pwsh
