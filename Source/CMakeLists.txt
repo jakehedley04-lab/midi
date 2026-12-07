@@ -1,0 +1,64 @@
+# =============================================================================
+#  The SampleScribe plugin target.
+# =============================================================================
+
+juce_add_plugin(SampleScribe
+    PRODUCT_NAME                "SampleScribe"
+    COMPANY_NAME                "SampleScribe"
+    BUNDLE_ID                   "com.samplescribe.samplescribe"
+    VERSION                     "${PROJECT_VERSION}"
+
+    # Unique IDs that DAWs use to recognise the plugin.
+    # NEVER change these once people have saved projects using the plugin,
+    # or their DAW will no longer find it.
+    PLUGIN_MANUFACTURER_CODE    Smsc
+    PLUGIN_CODE                 SScr
+
+    FORMATS                     VST3 Standalone
+
+    # An *instrument*: it makes its own sound (sample + preview synth) and can
+    # send MIDI out. It has no audio input.
+    IS_SYNTH                    TRUE
+    NEEDS_MIDI_INPUT            TRUE     # DAWs expect instruments to accept MIDI
+    NEEDS_MIDI_OUTPUT           TRUE     # for sending transcribed notes to the host
+    IS_MIDI_EFFECT              FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    VST3_CATEGORIES             Instrument Tools
+
+    # We install the plugin ourselves (see README) because copying into
+    # C:\Program Files needs administrator rights.
+    COPY_PLUGIN_AFTER_BUILD     FALSE
+)
+
+target_sources(SampleScribe
+    PRIVATE
+        PluginProcessor.cpp
+        PluginEditor.cpp
+        UI/SampleScribeLookAndFeel.cpp
+)
+
+target_include_directories(SampleScribe PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+
+target_compile_definitions(SampleScribe
+    PUBLIC
+        # We don't use these JUCE features; turning them off keeps the plugin
+        # smaller and avoids extra system dependencies.
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        JUCE_VST3_CAN_REPLACE_VST2=0
+        # Audio file formats the plugin will read (used from Phase 2 on).
+        # WAV and AIFF are always available.
+        JUCE_USE_FLAC=1
+        JUCE_USE_OGGVORBIS=1
+        JUCE_USE_MP3AUDIOFORMAT=1
+)
+
+target_link_libraries(SampleScribe
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_audio_formats
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_lto_flags
+        juce::juce_recommended_warning_flags
+)

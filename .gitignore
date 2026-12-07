@@ -1,0 +1,19 @@
+# Build output
+build/
+build-*/
+out/
+dist/
+
+# Downloaded test tools
+tools/
+
+# IDE / editor files
+.vs/
+.vscode/
+.idea/
+*.user
+CMakeUserPresets.json
+
+# OS junk
+.DS_Store
+Thumbs.db
